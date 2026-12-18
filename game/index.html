@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Oak — Tavern Card Duel</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="embers" aria-hidden="true"></canvas>
+
+<main id="table" aria-label="Ember and Oak tavern card duel">
+  <!-- Opponent -->
+  <section class="duelist foe" id="foe-panel">
+    <div class="portrait" id="foe-portrait" aria-hidden="true">
+      <span class="face">🧔</span>
+      <span class="shield-badge" id="foe-shield-badge" hidden>🛡️ <b>0</b></span>
+      <span class="poison-badge" id="foe-poison-badge" hidden>☠️ <b>0</b></span>
+    </div>
+    <div class="duelist-info">
+      <div class="name-row"><h2>Bram the Innkeeper</h2><span class="tag" id="foe-tag">House Champion</span></div>
+      <div class="hp-bar"><div class="hp-fill foe-fill" id="foe-hp-fill"></div><span class="hp-text" id="foe-hp-text">34 / 34</span></div>
+      <div class="mini-row">
+        <span class="mini" title="Cards in Bram's hand">🂠 Hand <b id="foe-hand-count">5</b></span>
+        <span class="mini" title="Cards left in Bram's deck">📚 Deck <b id="foe-deck-count">21</b></span>
+        <span class="mini energy-mini" title="Bram's energy">⚡ <b id="foe-energy">3</b></span>
+      </div>
+    </div>
+    <div class="foe-hand" id="foe-hand" aria-hidden="true"></div>
+  </section>
+
+  <!-- Middle: log + turn banner + played card stage -->
+  <section id="middle">
+    <div id="log" aria-live="polite" aria-label="Duel log"></div>
+    <div id="stage">
+      <div id="turn-banner">Your turn</div>
+      <div id="played-card" hidden></div>
+      <div id="round-label">Round 1</div>
+    </div>
+    <div id="controls">
+      <button id="end-turn" type="button">End Turn ⏎</button>
+      <div class="row">
+        <button id="sound-toggle" type="button" title="Toggle sound">🔊</button>
+        <button id="help-btn" type="button" title="How to play">?</button>
+        <button id="restart-btn" type="button" title="Restart duel (R)">↻</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Player -->
+  <section class="duelist hero" id="hero-panel">
+    <div class="portrait" id="hero-portrait" aria-hidden="true">
+      <span class="face">🧝</span>
+      <span class="shield-badge" id="hero-shield-badge" hidden>🛡️ <b>0</b></span>
+      <span class="poison-badge" id="hero-poison-badge" hidden>☠️ <b>0</b></span>
+    </div>
+    <div class="duelist-info">
+      <div class="name-row"><h2>You, the Wandering Bard</h2><span class="tag gold" id="hero-tag">Challenger</span></div>
+      <div class="hp-bar"><div class="hp-fill hero-fill" id="hero-hp-fill"></div><span class="hp-text" id="hero-hp-text">32 / 32</span></div>
+      <div class="mini-row">
+        <span class="mini" title="Cards left in your deck">📚 Deck <b id="hero-deck-count">21</b></span>
+        <span class="mini" title="Cards in your discard pile">🗑️ Discard <b id="hero-discard-count">0</b></span>
+        <span class="mini energy-mini" title="Your energy">⚡ Energy <b id="hero-energy">3 / 3</b></span>
+        <span class="energy-pips" id="energy-pips" aria-hidden="true"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="hand" aria-label="Your hand. Click a glowing card to play it, or press its number key."></section>
+  <p id="hint">Click a glowing card to play it · Keys 1–8 play cards · Space ends your turn</p>
+</main>
+
+<!-- Title overlay -->
+<div class="overlay" id="title-overlay">
+  <div class="panel title-panel">
+    <div class="title-flame" aria-hidden="true">🔥</div>
+    <h1>Ember <span class="amp">&amp;</span> Oak</h1>
+    <p class="subtitle">A Tavern Card Duel</p>
+    <p class="blurb">Bram the Innkeeper has never lost a hand at his own table.
+      Beat him with ember, oak and a well-timed stew — and the house tab is yours.</p>
+    <div class="difficulty" role="radiogroup" aria-label="Difficulty">
+      <button type="button" data-diff="casual" class="diff">🍺 Casual<span>Bram · 28 HP</span></button>
+      <button type="button" data-diff="bold" class="diff selected">🔥 Bold<span>Bram · 34 HP</span></button>
+      <button type="button" data-diff="brutal" class="diff">🐉 Brutal<span>Bram · 40 HP, +1 damage</span></button>
+    </div>
+    <button id="start-btn" type="button" class="big-btn">⚔️ &nbsp;Start the Duel</button>
+    <button id="title-help-btn" type="button" class="link-btn">How to play</button>
+  </div>
+</div>
+
+<!-- Help overlay -->
+<div class="overlay" id="help-overlay" hidden>
+  <div class="panel help-panel">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>Goal:</b> reduce Bram's Health to 0 before he does the same to you.</li>
+      <li><b>Energy ⚡</b> pays for cards. You start each round with 3, growing by 1 every round up to 6. Unspent energy is lost.</li>
+      <li><b>Draw:</b> you begin with 5 cards and draw 2 at the start of each of your turns (hand limit 8). An empty deck reshuffles your discard pile.</li>
+      <li><b>Shield 🛡️</b> absorbs damage before Health. It fades at the start of your next turn, so time it against Bram's attack.</li>
+      <li><b>Poison ☠️</b> deals its value in damage at the start of the victim's turn, then drops by 1. Shield does not stop poison.</li>
+      <li><b>Keys:</b> 1–8 play the matching card, Space ends your turn, R restarts.</li>
+    </ul>
+    <button id="help-close" type="button" class="big-btn">Back to the table</button>
+  </div>
+</div>
+
+<!-- End overlay -->
+<div class="overlay" id="end-overlay" hidden>
+  <div class="panel end-panel">
+    <div class="end-icon" id="end-icon" aria-hidden="true">🏆</div>
+    <h2 id="end-title">Victory!</h2>
+    <p id="end-text"></p>
+    <div class="stats" id="end-stats"></div>
+    <button id="again-btn" type="button" class="big-btn">↻ &nbsp;Play Again</button>
+    <button id="menu-btn" type="button" class="link-btn">Change difficulty</button>
+  </div>
+</div>
+
+<div id="floaters" aria-hidden="true"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
