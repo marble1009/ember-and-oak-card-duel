@@ -1,12 +1,17 @@
-// Ember & Oak — duel engine. One player, one innkeeper, one shared card pool.
+// Ember & Oak — duel engine. One bard, three tables, one shared card pool.
 // State lives in `S`; render() paints it, playCard() mutates it, and the AI
 // takes its turn through the same playCard() path as the human, so every
 // rule (shield, poison, energy, reshuffle) applies identically to both.
+// A run is the Three Tables gauntlet (gauntlet.js) with a chosen patron
+// (patrons.js) bending one rule and a reward draft between tables.
 import { CARDS, DECK, RARITY_COLOR } from './cards.js';
 import { sfx, setMuted, isMuted } from './audio.js';
 import { SUITS, nextChain, chainBonusDamage, chainReward, chainHint } from './combos.js';
-import { readBramIntent, intentBlocked } from './intent.js';
+import { readOpponentIntent, intentBlocked } from './intent.js';
 import { chooseBramCard } from './ai.js';
+import { TABLES, REWARD_POOL, tablePurse, contractMet, contractProgress } from './gauntlet.js';
+import { PATRONS, patronShieldBonus, patronPoisonBonus, patronChainDamage } from './patrons.js';
+import { portraitSvg } from './portraits.js';
 import { startEmberMotes, spawnFloater, portraitHitReaction, confettiBurst } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,37 +41,58 @@ function shuffled(list) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function makeDuelist(name, hp) {
+function makeDuelist(name, hp, deckList = DECK) {
   return {
     name, hp, maxHp: hp, shield: 0, poison: 0,
-    deck: shuffled(DECK), hand: [], discard: [], energy: 0, maxEnergy: 3,
+    deck: shuffled(deckList), hand: [], discard: [], energy: 0, maxEnergy: 3,
   };
 }
 
-let S = null; // whole game state
+const tableDef = () => TABLES[S.table];
+const foeBonus = () => DIFFICULTY[difficulty].foeDmgBonus + tableDef().dmgBonus;
+
+let S = null; // whole game state (one run of the Three Tables)
 let difficulty = 'bold';
+let patronId = 'mira';
 let busy = false; // true while animations / the AI turn are running
 
+// Start a fresh run: Table 1, full Health, 40 coins, no drafted cards yet.
 function newGame() {
-  const diff = DIFFICULTY[difficulty];
   S = {
-    hero: makeDuelist('You', 32),
-    foe: makeDuelist('Bram', diff.foeHp),
-    round: 1,
-    turn: 'hero',
-    over: false,
+    table: 0, coins: 40, drafted: [], patron: patronId,
+    hero: null, foe: null, round: 1, turn: 'hero', over: false,
     stats: { dealt: 0, taken: 0, cardsPlayed: 0, healed: 0, bestChain: 0 },
     chain: 0, lastSuit: null, intent: null, lastPlayed: null,
+    shieldGainedThisRound: false, pursePaid: false,
   };
+  startTable(32);
+}
+
+// Sit down at the current table. Health, coins, drafted cards and the patron
+// carry over between tables; decks, hands and the round counter reset.
+function startTable(heroHp) {
+  const diff = DIFFICULTY[difficulty];
+  const table = tableDef();
+  S.hero = makeDuelist('You', 32, [...DECK, ...S.drafted]);
+  S.hero.hp = Math.min(32, heroHp);
+  S.foe = makeDuelist(table.short, diff.foeHp + table.hpDelta, [...DECK, ...table.extraCards]);
+  S.round = 1;
+  S.turn = 'hero';
+  S.over = false;
+  S.chain = 0; S.lastSuit = null; S.lastPlayed = null;
+  S.shieldGainedThisRound = false;
+  S.pursePaid = false;
   draw(S.hero, 5, true);
   draw(S.foe, 5, true);
   S.hero.energy = S.hero.maxEnergy = 3;
   S.foe.energy = S.foe.maxEnergy = 3;
   $('log').innerHTML = '';
-  log(`⚔️ The duel begins on <b>${diff.label}</b>. Bram grins: “House rules, bard.”`, 'sys');
+  log(`⚔️ <b>${table.tag}</b> — ${table.name} ${table.taunt}`, 'sys');
+  log(`📜 Contract: <b>${table.contract.label}</b> for +${table.contract.reward} 🪙. ${PATRONS[S.patron].icon} ${PATRONS[S.patron].name} watches your back.`);
   log('Your turn — play cards, then End Turn.');
   $('end-overlay').hidden = true;
   $('title-overlay').hidden = true;
+  $('reward-draft').hidden = true;
   updateIntent();
   render();
 }
@@ -106,11 +132,11 @@ function portraitHit(side) {
   portraitHitReaction($(`${side}-portrait`));
 }
 
-// Bram's telegraphed next turn, read from his actual hand (intent.js).
+// The opponent's telegraphed next turn, read from their actual hand (intent.js).
 function updateIntent() {
   if (!S) return;
   const nextEnergy = Math.min(6, 2 + S.round + (S.turn === 'hero' ? 0 : 1));
-  S.intent = readBramIntent(S.foe.hand, CARDS, S.foe, S.hero, nextEnergy);
+  S.intent = readOpponentIntent(S.foe.hand, CARDS, S.foe, S.hero, nextEnergy, tableDef().short);
 }
 
 // Applies damage through shield. Returns the HP actually lost.
@@ -133,7 +159,7 @@ async function playCard(who, foe, handIndex) {
   if (!card || card.cost > who.energy || S.over) return false;
   who.hand.splice(handIndex, 1);
   who.energy -= card.cost;
-  who.discard.push(id);
+  if (!card.exhaust) who.discard.push(id); // Exhaust cards leave the duel
   if (who === S.hero) S.stats.cardsPlayed++;
   const whoSide = who === S.hero ? 'hero' : 'foe';
   const foeSide = who === S.hero ? 'foe' : 'hero';
@@ -148,12 +174,12 @@ async function playCard(who, foe, handIndex) {
   }
   showPlayedCard(card);
   sfx.play();
-  log(`${who === S.hero ? '🎴 You play' : '🎴 Bram plays'} <b>${card.icon} ${card.name}</b>.`,
+  log(`${who === S.hero ? '🎴 You play' : `🎴 ${who.name} plays`} <b>${card.icon} ${card.name}</b>${card.exhaust ? ' (Exhaust)' : ''}.`,
       who === S.hero ? '' : 'foe-line');
   render();
   await sleep(430);
 
-  const bonus = who === S.foe ? DIFFICULTY[difficulty].foeDmgBonus : 0;
+  const bonus = who === S.foe ? foeBonus() : 0;
   if (card.strip && foe.shield > 0) {
     log(`🪓 ${foe.name}'s shield shatters (${foe.shield} gone)!`);
     foe.shield = 0;
@@ -161,9 +187,19 @@ async function playCard(who, foe, handIndex) {
     await sleep(260);
   }
   if (card.dmg) {
+    let baseDmg = card.dmg;
+    if (card.gambit) {
+      const wonFlip = rand() < 0.5;
+      baseDmg = wonFlip ? card.dmg * 2 : 0;
+      log(`🎲 The dice ${wonFlip ? 'come up loaded — double damage!' : 'come up empty — no damage.'}`);
+    }
+    if (card.bonusIfChain && who === S.hero && S.chain >= 3) {
+      baseDmg += card.bonusIfChain;
+      log(`🔥 Chain ×${S.chain} feeds the wildfire: +${card.bonusIfChain} damage!`);
+    }
     const hits = card.hits || 1;
     for (let h = 0; h < hits; h++) {
-      dealDamage(who, foe, card.dmg + bonus + (h === 0 ? chainBonus : 0), foeSide);
+      dealDamage(who, foe, baseDmg + bonus + (h === 0 ? chainBonus : 0), foeSide);
       render();
       await sleep(hits > 1 ? 330 : 240);
       if (checkEnd()) return true;
@@ -184,17 +220,42 @@ async function playCard(who, foe, handIndex) {
       render();
       await sleep(260);
     }
+    const miraDmg = patronChainDamage(S.patron, S.chain);
+    if (miraDmg && !S.over) {
+      log(`🎻 <b>Mira's refrain</b> saws for ${miraDmg} damage!`);
+      dealDamage(S.hero, S.foe, miraDmg, 'foe');
+      render();
+      await sleep(260);
+      if (checkEnd()) return true;
+    }
   }
   if (card.poison) {
-    foe.poison += card.poison;
-    floater(`${foeSide}-portrait`, `☠️ +${card.poison}`, 'poison');
+    const amount = card.poison + (who === S.hero ? patronPoisonBonus(S.patron) : 0);
+    foe.poison += amount;
+    floater(`${foeSide}-portrait`, `☠️ +${amount}`, 'poison');
     sfx.poison();
-    log(`☠️ ${foe.name} is poisoned (${foe.poison} total).`);
+    log(`☠️ ${foe.name} is poisoned (${foe.poison} total)${amount > card.poison ? ' — Pip approves' : ''}.`);
   }
   if (card.shield) {
-    who.shield = Math.min(SHIELD_CAP, who.shield + card.shield);
-    floater(`${whoSide}-portrait`, `🛡️ +${card.shield}`, 'shield');
+    let amount = card.shield;
+    if (who === S.hero) {
+      const tomBonus = patronShieldBonus(S.patron, S.shieldGainedThisRound);
+      if (tomBonus) { amount += tomBonus; log(`🍺 Old Tom slides you a barstool: +${tomBonus} Shield.`); }
+      S.shieldGainedThisRound = true;
+    }
+    who.shield = Math.min(SHIELD_CAP, who.shield + amount);
+    floater(`${whoSide}-portrait`, `🛡️ +${amount}`, 'shield');
     sfx.shield();
+  }
+  if (card.shieldToDmg) {
+    const reflected = Math.floor(who.shield / 2);
+    if (reflected > 0) {
+      log(`🪞 The mirror flashes back for ${reflected} damage.`);
+      dealDamage(who, foe, reflected, foeSide);
+      render();
+      await sleep(240);
+      if (checkEnd()) return true;
+    }
   }
   if (card.heal) {
     const healed = Math.min(card.heal, who.maxHp - who.hp);
@@ -231,29 +292,79 @@ function checkEnd() {
   return false;
 }
 
+// A table is cleared (or the run ends). Winning pays the table purse plus
+// any contract bonus, then offers a three-card reward draft before the next
+// table; clearing Table 3 wins the run and the tab.
 function endGame(won) {
   S.over = true;
   busy = false;
-  render();
+  const table = tableDef();
   const diff = DIFFICULTY[difficulty];
-  $('end-icon').textContent = won ? '🏆' : '💀';
-  $('end-title').textContent = won ? 'Victory!' : 'Defeat';
+  let purse = 0;
+  let contractBonus = 0;
+  if (won && !S.pursePaid) {
+    S.pursePaid = true;
+    purse = tablePurse(S.table, S.round);
+    if (contractMet(table.contract, S)) contractBonus = table.contract.reward;
+    S.coins += purse + contractBonus;
+  }
+  const finalTable = S.table >= TABLES.length - 1;
+  $('end-icon').textContent = won ? (finalTable ? '🏆' : '🎉') : '💀';
+  $('end-title').textContent = won
+    ? (finalTable ? 'The Tab Is Yours!' : `Victory! Table ${S.table + 1} Cleared`)
+    : `Defeat at Table ${S.table + 1}`;
   $('end-text').textContent = won
-    ? `Bram slumps onto the bar, laughing. “Never lost at my own table… until tonight. The tab is yours, bard.” (${diff.label})`
-    : `Bram slides your empty tankard back across the oak. “House wins again. Another round, bard?” (${diff.label})`;
+    ? `${table.winLine} Purse +${purse} 🪙${contractBonus ? `, contract +${contractBonus} 🪙` : ''} — you hold ${S.coins} 🪙. (${diff.label})`
+    : `${table.loseLine} You reached Table ${S.table + 1} of 3 with ${S.coins} 🪙. (${diff.label})`;
   $('end-stats').innerHTML = [
-    [S.round, 'Rounds'], [S.stats.dealt, 'Damage dealt'],
-    [S.stats.taken, 'Damage taken'], [S.stats.cardsPlayed, 'Cards played'],
-    [`×${S.stats.bestChain}`, 'Best chain'],
-    [S.stats.healed, 'Health restored'], [`${Math.max(0, S.hero.hp)} HP`, 'You ended with'],
+    [`${S.table + (won ? 1 : 0)} / 3`, 'Tables cleared'], [`${S.coins} 🪙`, 'Coins'],
+    [S.stats.dealt, 'Damage dealt'], [S.stats.taken, 'Damage taken'],
+    [S.stats.cardsPlayed, 'Cards played'], [`×${S.stats.bestChain}`, 'Best chain'],
+    [S.drafted.length, 'Drafted cards'], [`${Math.max(0, S.hero.hp)} HP`, 'You ended with'],
   ].map(([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join('');
-  log(won ? '🏆 <b>Victory!</b> Bram yields the table.' : '💀 <b>Defeat.</b> The house keeps its crown.', 'sys');
-  $('status').textContent = won ? 'Victory. You beat Bram the Innkeeper.' : 'Defeat. Bram wins.';
+  const drafting = won && !finalTable;
+  $('reward-draft').hidden = !drafting;
+  $('again-btn').hidden = drafting;
+  $('menu-btn').hidden = drafting;
+  if (drafting) {
+    $('next-table').textContent = S.table + 2;
+    renderRewardDraft(shuffled(REWARD_POOL).slice(0, 3));
+  }
+  log(won ? `🎉 <b>Table ${S.table + 1} cleared!</b> +${purse + contractBonus} 🪙.` : '💀 <b>Defeat.</b> The run ends here.', 'sys');
+  $('status').textContent = won
+    ? `Victory at table ${S.table + 1}. ${drafting ? 'Draft a reward card.' : 'You cleared all three tables.'}`
+    : `Defeat at table ${S.table + 1}.`;
+  render();
   setTimeout(() => {
     $('end-overlay').hidden = false;
     if (won) confettiBurst($('end-overlay'));
   }, 750);
   if (won) sfx.win(); else sfx.lose();
+}
+
+// The between-tables draft: pick one of three cards to add to your deck,
+// restore 8 Health, and sit down at the next table.
+function renderRewardDraft(cardIds) {
+  const box = $('reward-cards');
+  box.innerHTML = '';
+  cardIds.forEach((id) => {
+    const el = cardElement(CARDS[id], null);
+    el.classList.add('reward-card', 'playable');
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', `Draft ${CARDS[id].name}. ${CARDS[id].text}`);
+    const pick = () => {
+      S.drafted.push(id);
+      sfx.coin();
+      S.table++;
+      startTable(S.hero.hp + 8);
+      log(`🎴 You draft <b>${CARDS[id].icon} ${CARDS[id].name}</b> into your deck.`, 'sys');
+      render();
+    };
+    el.addEventListener('click', pick);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    box.appendChild(el);
+  });
 }
 
 // Start-of-turn upkeep: poison ticks (ignoring shield), shield fades,
@@ -277,7 +388,7 @@ async function beginTurn(side) {
   who.maxEnergy = Math.min(6, 2 + S.round);
   who.energy = who.maxEnergy;
   draw(who, 2);
-  if (side === 'hero') { S.chain = 0; S.lastSuit = null; }
+  if (side === 'hero') { S.chain = 0; S.lastSuit = null; S.shieldGainedThisRound = false; }
   updateIntent();
   render();
   return true;
@@ -287,7 +398,7 @@ async function endHeroTurn() {
   if (busy || S.over || S.turn !== 'hero') return;
   busy = true;
   render();
-  log('— Bram\'s turn —', 'sys');
+  log(`— ${tableDef().short}'s turn —`, 'sys');
   await sleep(420);
   if (!(await beginTurn('foe'))) { busy = false; return; }
   await aiTurn();
@@ -300,23 +411,47 @@ async function endHeroTurn() {
   render();
 }
 
-// Bram takes his turn through ai.js scoring and the shared playCard() path.
+// The opponent takes their turn through ai.js scoring and the shared playCard() path.
 async function aiTurn() {
   await sleep(380);
   let guard = 0;
   while (!S.over && guard++ < 12) {
-    const best = chooseBramCard(S.foe, S.hero, CARDS, DIFFICULTY[difficulty].foeDmgBonus, rand);
+    const best = chooseBramCard(S.foe, S.hero, CARDS, foeBonus(), rand);
     if (best === -1) break;
     await playCard(S.foe, S.hero, best);
     if (S.over) return;
     await sleep(300);
   }
-  log('🍺 Bram ends his turn and wipes the bar.');
+  log(`🍺 ${tableDef().short} ends the turn.`);
   render();
 }
 
 // ---------- rendering ----------
-function cardElement(card, keyIndex) {
+// What playing this card right now does to your Chain — shown on the card
+// itself so every hand is a readable decision (grow, break, or lethal).
+function chainPreview(card) {
+  const nc = nextChain(S.chain, S.lastSuit, card.suit);
+  const bonus = card.dmg ? chainBonusDamage(nc) : 0;
+  let total = 0;
+  if (card.dmg && !card.gambit) {
+    total = card.dmg * (card.hits || 1) + bonus
+      + (card.bonusIfChain && nc >= 3 ? card.bonusIfChain : 0);
+  }
+  if (total > 0 && total >= S.foe.hp + S.foe.shield) {
+    return { text: '☠️ LETHAL', cls: 'lethal' };
+  }
+  if (S.lastSuit && card.suit === S.lastSuit && S.chain >= 2) {
+    return { text: '⚠ breaks chain', cls: 'breaks' };
+  }
+  const parts = [`→ Chain ×${nc}`];
+  if (bonus) parts.push(`+${bonus} dmg`);
+  if (nc === 3) parts.push('draw 1');
+  if (nc === 4) parts.push('heal 3');
+  if (nc >= 5) parts.push('+1 ⚡');
+  return { text: parts.join(' · '), cls: 'grows' };
+}
+
+function cardElement(card, keyIndex, preview = null) {
   const el = document.createElement(keyIndex === null ? 'div' : 'button');
   el.className = 'card';
   el.style.setProperty('--hue', card.hue);
@@ -327,7 +462,8 @@ function cardElement(card, keyIndex) {
     <span class="art" aria-hidden="true">${card.icon}<span class="suit-badge" style="--suit:${SUITS[card.suit].color}">${SUITS[card.suit].icon} ${SUITS[card.suit].label}</span></span>
     <span class="card-name">${card.name}</span>
     <span class="rarity-line">${card.rarity} · ${SUITS[card.suit].label}</span>
-    <span class="card-text">${card.text}</span>`;
+    <span class="card-text">${card.text}</span>
+    ${preview ? `<span class="preview ${preview.cls}">${preview.text}</span>` : ''}`;
   if (keyIndex !== null) el.type = 'button';
   return el;
 }
@@ -355,10 +491,32 @@ function render() {
   $('foe-hand-count').textContent = S.foe.hand.length;
   $('foe-deck-count').textContent = S.foe.deck.length;
   $('foe-energy').textContent = S.foe.energy;
-  $('round-label').textContent = `Round ${S.round} · ${DIFFICULTY[difficulty].label}`;
+  $('round-label').textContent = `Table ${S.table + 1} of 3 · Round ${S.round} · ${DIFFICULTY[difficulty].label}`;
   $('turn-banner').textContent = S.over
-    ? (S.foe.hp <= 0 ? '🏆 Victory!' : '💀 Defeat')
-    : S.turn === 'hero' ? '⚔️ Your turn' : '🍺 Bram\'s turn';
+    ? (S.foe.hp <= 0 ? '🎉 Table cleared!' : '💀 Defeat')
+    : S.turn === 'hero' ? '⚔️ Your turn' : `🍺 ${tableDef().short}'s turn`;
+  $('foe-name').textContent = tableDef().name;
+  $('foe-tag').textContent = tableDef().tag;
+  if ($('foe-face').dataset.who !== tableDef().id) {
+    $('foe-face').dataset.who = tableDef().id;
+    $('foe-face').innerHTML = portraitSvg(tableDef().id);
+  }
+  if (!$('hero-face').dataset.who) {
+    $('hero-face').dataset.who = 'bard';
+    $('hero-face').innerHTML = portraitSvg('bard');
+  }
+  $('hero-coins').textContent = S.coins;
+  $('hero-drafted').textContent = S.drafted.length;
+  const patron = PATRONS[S.patron];
+  $('patron-icon').textContent = patron.icon;
+  $('patron-name').textContent = patron.name;
+  $('patron-tagline').textContent = patron.tagline;
+  $('patron-card').style.setProperty('--patron', patron.color);
+  const contract = tableDef().contract;
+  const done = contractMet(contract, S);
+  $('contract-ribbon').className = done ? 'done' : '';
+  const doneText = contract.id === 'healthy' && !S.over ? '✅ On track — finish above 15 Health' : '✅ Complete!';
+  $('contract-ribbon').innerHTML = `📜 <b>Contract:</b> ${contract.icon} ${contract.label} <span>+${contract.reward}🪙</span><small>${done ? doneText : contractProgress(contract, S)}</small>`;
 
   const pips = $('energy-pips');
   pips.innerHTML = '';
@@ -384,7 +542,7 @@ function render() {
   const canPlay = !busy && !S.over && S.turn === 'hero';
   S.hero.hand.forEach((id, i) => {
     const card = CARDS[id];
-    const el = cardElement(card, i);
+    const el = cardElement(card, i, canPlay && card.cost <= S.hero.energy ? chainPreview(card) : null);
     const playable = canPlay && card.cost <= S.hero.energy;
     el.classList.add(playable ? 'playable' : 'unplayable');
     el.disabled = !playable;
@@ -430,7 +588,7 @@ function render() {
     last.appendChild(mini);
     const cap = document.createElement('div');
     cap.className = 'last-caption';
-    cap.textContent = S.lastPlayed.byHero ? 'You played' : 'Bram played';
+    cap.textContent = S.lastPlayed.byHero ? 'You played' : `${tableDef().short} played`;
     last.appendChild(cap);
   } else {
     last.innerHTML = '<div class="tableau-empty">🂠<span>Played cards land here</span></div>';
@@ -444,6 +602,17 @@ document.querySelectorAll('.diff').forEach((btn) => {
     document.querySelectorAll('.diff').forEach((b) => b.classList.toggle('selected', b === btn));
     sfx.click();
   });
+});
+document.querySelectorAll('.patron').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    patronId = btn.dataset.patron;
+    document.querySelectorAll('.patron').forEach((b) => b.classList.toggle('selected', b === btn));
+    sfx.click();
+  });
+});
+$('skip-reward').addEventListener('click', () => {
+  S.table++;
+  startTable(S.hero.hp + 8);
 });
 $('start-btn').addEventListener('click', () => { sfx.turn(); newGame(); });
 $('again-btn').addEventListener('click', () => { sfx.turn(); newGame(); });
@@ -491,28 +660,59 @@ function stageShot(kind) {
   newGame();
   if (kind === 'title') {
     $('title-overlay').hidden = false;
+    render();
     return;
   }
+  if (kind === 'victory') {
+    // Table 1 just cleared: purse, contract and the reward draft on show.
+    S.round = 5;
+    S.hero.hp = 19; S.foe.hp = 0;
+    S.stats = { dealt: 36, taken: 13, cardsPlayed: 11, healed: 7, bestChain: 4 };
+    endGame(true);
+    renderRewardDraft(['dragon', 'widowVenom', 'encore']);
+    $('end-overlay').hidden = false;
+    confettiBurst($('end-overlay'));
+    render();
+    return;
+  }
+  if (kind === 'defeat') {
+    // The run ends at Table 2 against Sable.
+    S.table = 1;
+    S.coins = 96;
+    S.drafted = ['encore'];
+    startTable(24);
+    S.round = 6;
+    S.hero.hp = 0; S.foe.hp = 11;
+    S.stats = { dealt: 58, taken: 41, cardsPlayed: 19, healed: 12, bestChain: 4 };
+    endGame(false);
+    $('end-overlay').hidden = false;
+    render();
+    return;
+  }
+  // Duel cover: Table 2 against Sable, mid-chain, with a lethal line in hand.
+  S.table = 1;
+  S.coins = 96;
+  S.drafted = ['encore'];
+  startTable(27);
   S.round = 4;
   S.hero.hp = 21; S.hero.shield = 6; S.hero.energy = 4; S.hero.maxEnergy = 5;
-  S.foe.hp = 19; S.foe.poison = 3; S.foe.shield = 4;
+  S.foe.hp = 13; S.foe.poison = 3; S.foe.shield = 0;
   S.hero.hand = ['dragon', 'bash', 'stew', 'trick', 'venom', 'coin'];
   S.foe.hand = ['slam', 'bark', 'stew', 'ballad', 'coin'];
-  S.stats = { dealt: 15, taken: 11, cardsPlayed: 7, healed: 4, bestChain: 3 };
+  S.stats = { dealt: 51, taken: 17, cardsPlayed: 16, healed: 9, bestChain: 4 };
   S.chain = 3; S.lastSuit = 'ember';
   S.lastPlayed = { card: CARDS.storm, byHero: true };
   updateIntent();
   $('log').innerHTML = '';
   log('🎴 You play <b>🌋 Ember Storm</b>.');
   log('🔗 <b>Chain ×3</b> (🔥 Ember) — +2 bonus damage!');
-  log('🔗 <b>Chain ×3 — draw 1 card!</b>');
-  log('☠️ Bram is poisoned (3 total).');
-  log('👁️ Bram intends to ATTACK — your 🛡️ 6 shield covers most of it.', 'sys');
-  log('— Round 4: your turn —', 'sys');
-  if (kind === 'victory') { S.foe.hp = 0; S.hero.hp = 14; endGame(true); $('end-overlay').hidden = false; confettiBurst($('end-overlay')); }
-  if (kind === 'defeat') { S.hero.hp = 0; S.foe.hp = 9; endGame(false); $('end-overlay').hidden = false; }
+  log("🎻 <b>Mira's refrain</b> saws for 3 damage!");
+  log('☠️ Sable is poisoned (3 total).');
+  log('👁️ Sable intends to ATTACK — your 🛡️ 6 shield covers most of it.', 'sys');
+  log('— Table 2 · Round 4: your turn —', 'sys');
   render();
 }
+
 
 startEmberMotes($('embers'));
 const shot = params.get('shot');

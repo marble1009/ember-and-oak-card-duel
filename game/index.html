@@ -13,12 +13,12 @@
   <!-- Opponent -->
   <section class="duelist foe" id="foe-panel">
     <div class="portrait" id="foe-portrait" aria-hidden="true">
-      <span class="face">🧔</span>
+      <span class="face" id="foe-face"></span>
       <span class="shield-badge" id="foe-shield-badge" hidden>🛡️ <b>0</b></span>
       <span class="poison-badge" id="foe-poison-badge" hidden>☠️ <b>0</b></span>
     </div>
     <div class="duelist-info">
-      <div class="name-row"><h2>Bram the Innkeeper</h2><span class="tag" id="foe-tag">House Champion</span></div>
+      <div class="name-row"><h2 id="foe-name">Bram the Innkeeper</h2><span class="tag" id="foe-tag">House Champion</span></div>
       <div class="hp-bar"><div class="hp-fill foe-fill" id="foe-hp-fill"></div><span class="hp-text" id="foe-hp-text">34 / 34</span></div>
       <div class="mini-row">
         <span class="mini" title="Cards in Bram's hand">🂠 Hand <b id="foe-hand-count">5</b></span>
@@ -31,11 +31,18 @@
 
   <!-- Middle: log + turn banner + played card stage -->
   <section id="middle">
-    <div id="log" aria-live="polite" aria-label="Duel log"></div>
+    <div id="side-panel">
+      <div id="patron-card" title="Your patron cheers from the next stool and bends one rule for you">
+        <span id="patron-icon">🎻</span>
+        <span id="patron-text"><b id="patron-name">Mira the Fiddler</b><small id="patron-tagline">Chain ×3 also deals 3 damage</small></span>
+      </div>
+      <div id="contract-ribbon" title="Optional objective for bonus coins"></div>
+      <div id="log" aria-live="polite" aria-label="Duel log"></div>
+    </div>
     <div id="stage">
-      <div id="intent-pill" title="Bram's telegraphed next turn, read from his hand">
+      <div id="intent-pill" title="Your opponent's telegraphed next turn, read from their hand">
         <span id="intent-icon">👁️</span>
-        <span id="intent-text">Reading Bram…</span>
+        <span id="intent-text">Reading your opponent…</span>
         <span id="intent-counter"></span>
       </div>
       <div id="turn-banner">Your turn</div>
@@ -63,7 +70,7 @@
   <!-- Player -->
   <section class="duelist hero" id="hero-panel">
     <div class="portrait" id="hero-portrait" aria-hidden="true">
-      <span class="face">🧝</span>
+      <span class="face" id="hero-face"></span>
       <span class="shield-badge" id="hero-shield-badge" hidden>🛡️ <b>0</b></span>
       <span class="poison-badge" id="hero-poison-badge" hidden>☠️ <b>0</b></span>
     </div>
@@ -75,6 +82,8 @@
         <span class="mini" title="Cards in your discard pile">🗑️ Discard <b id="hero-discard-count">0</b></span>
         <span class="mini energy-mini" title="Your energy">⚡ Energy <b id="hero-energy">3 / 3</b></span>
         <span class="energy-pips" id="energy-pips" aria-hidden="true"></span>
+        <span class="mini coins-mini" title="Coins won at the tables">🪙 <b id="hero-coins">40</b></span>
+        <span class="mini" title="Your drafted reward cards">🎴 Drafted <b id="hero-drafted">0</b></span>
       </div>
     </div>
   </section>
@@ -89,18 +98,27 @@
     <div class="title-flame" aria-hidden="true">🔥</div>
     <h1>Ember <span class="amp">&amp;</span> Oak</h1>
     <p class="subtitle">A Tavern Card Duel</p>
-    <p class="blurb">Bram the Innkeeper has never lost a hand at his own table.
-      Beat him with ember, oak and a well-timed stew — and the house tab is yours.</p>
+    <p class="blurb">Three tables stand between you and a paid tab: Bram, Sable, and
+      Mother Hearth herself. Clear a table, draft a reward card, sit down at the next.</p>
+    <div class="ladder" aria-label="The three tables">
+      <span>🍺 Table 1 · Bram</span><i>→</i><span>♠ Table 2 · Sable</span><i>→</i><span>🍲 Table 3 · Mother Hearth</span>
+    </div>
+    <p class="picker-label">Choose your patron — they bend one rule for you</p>
+    <div class="patrons" role="radiogroup" aria-label="Patron">
+      <button type="button" data-patron="mira" class="patron selected">🎻 Mira the Fiddler<span>Chain ×3 deals +3 damage</span></button>
+      <button type="button" data-patron="tom" class="patron">🍺 Old Tom<span>First Shield each round +4</span></button>
+      <button type="button" data-patron="pip" class="patron">🐀 Pip the Ratcatcher<span>Your Poison applies +1</span></button>
+    </div>
     <div class="difficulty" role="radiogroup" aria-label="Difficulty">
       <button type="button" data-diff="casual" class="diff">🍺 Casual<span>Bram · 28 HP</span></button>
       <button type="button" data-diff="bold" class="diff selected">🔥 Bold<span>Bram · 34 HP</span></button>
       <button type="button" data-diff="brutal" class="diff">🐉 Brutal<span>Bram · 40 HP, +1 damage</span></button>
     </div>
     <div class="feature-chips" aria-label="What makes this duel different">
-      <span>👁️ Read Bram's intent</span><span>🔗 Chain 4 suits</span>
-      <span>🃏 20 cards · 29-card deck</span><span>⚡ Energy grows each round</span>
+      <span>👁️ Read their intent</span><span>🔗 Chain 4 suits</span>
+      <span>🃏 28 cards · draft rewards</span><span>📜 Table contracts</span>
     </div>
-    <button id="start-btn" type="button" class="big-btn">⚔️ &nbsp;Start the Duel</button>
+    <button id="start-btn" type="button" class="big-btn">⚔️ &nbsp;Start the Run — Table 1</button>
     <button id="title-help-btn" type="button" class="link-btn">How to play</button>
   </div>
 </div>
@@ -110,14 +128,18 @@
   <div class="panel help-panel">
     <h2>How to play</h2>
     <ul>
-      <li><b>Goal:</b> reduce Bram's Health to 0 before he does the same to you.</li>
+      <li><b>Goal:</b> reduce your opponent's Health to 0 before they do the same to you — at all three tables.</li>
       <li><b>Energy ⚡</b> pays for cards. You start each round with 3, growing by 1 every round up to 6. Unspent energy is lost.</li>
       <li><b>Draw:</b> you begin with 5 cards and draw 2 at the start of each of your turns (hand limit 8). An empty deck reshuffles your discard pile.</li>
       <li><b>Shield 🛡️</b> absorbs damage before Health. It fades at the start of your next turn, so time it against Bram's attack.</li>
       <li><b>Poison ☠️</b> deals its value in damage at the start of the victim's turn, then drops by 1. Shield does not stop poison.</li>
       <li><b>Chain 🔗:</b> every card has a suit — 🔥 Ember, 🌿 Oak, 🍲 Hearth, ✨ Trick. Alternating suits builds your Chain: damage cards hit +1/+2/+3 harder, Chain ×3 draws a card, ×4 heals 3, ×5 grants Energy. Repeating a suit breaks the chain.</li>
-      <li><b>Intent 👁️:</b> Bram's next turn is telegraphed from his actual hand above the table. Shield against his attack, burst before he mends, race his poison.</li>
-      <li><b>Keys:</b> 1–8 play the matching card, Space ends your turn, R restarts.</li>
+      <li><b>Intent 👁️:</b> your opponent's next turn is telegraphed from their actual hand above the table. Shield against the attack, burst before they mend, race the poison.</li>
+      <li><b>Three Tables:</b> beat Bram, then Sable the Cardsharp, then Mother Hearth. Between tables you draft 1 of 3 reward cards into your deck and restore 8 Health. Your Health and coins carry over.</li>
+      <li><b>Patron:</b> pick one before the run — Mira (Chain ×3 deals +3), Old Tom (first Shield each round +4), or Pip (your Poison +1).</li>
+      <li><b>Contract 📜:</b> each table posts an optional objective worth bonus coins. The ribbon beside the log tracks it live.</li>
+      <li><b>Card preview:</b> every playable card shows what it does to your Chain — and warns you when it breaks the chain or lands lethal.</li>
+      <li><b>Keys:</b> 1–8 play the matching card, Space ends your turn, R restarts the run.</li>
     </ul>
     <button id="help-close" type="button" class="big-btn">Back to the table</button>
   </div>
@@ -130,6 +152,11 @@
     <h2 id="end-title">Victory!</h2>
     <p id="end-text"></p>
     <div class="stats" id="end-stats"></div>
+    <div id="reward-draft" hidden>
+      <p class="picker-label">Draft one reward card into your deck — then Table <span id="next-table">2</span> awaits (+8 Health)</p>
+      <div id="reward-cards"></div>
+      <button id="skip-reward" type="button" class="link-btn">Skip the draft, just heal</button>
+    </div>
     <button id="again-btn" type="button" class="big-btn">↻ &nbsp;Play Again</button>
     <button id="menu-btn" type="button" class="link-btn">Change difficulty</button>
   </div>

@@ -303,3 +303,70 @@ button { font-family: inherit; cursor: pointer; }
   .panel h1 { font-size: 42px; }
   .portrait { width: 64px; height: 64px; font-size: 40px; }
 }
+
+/* ---------- v3: patrons, contracts, previews, draft ---------- */
+.portrait .face { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; }
+.portrait .face svg { display: block; width: 100%; height: 100%; }
+#side-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#side-panel #log { flex: 1 1 auto; max-height: none; }
+#patron-card {
+  display: flex; align-items: center; gap: 11px; padding: 8px 13px; border-radius: 13px;
+  background: linear-gradient(180deg, rgba(58,36,18,.92), rgba(38,22,10,.94));
+  border: 1.5px solid var(--patron, #c77dff);
+  box-shadow: 0 0 16px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,220,160,.18);
+}
+#patron-icon { font-size: 30px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.6)); }
+#patron-text { display: flex; flex-direction: column; line-height: 1.25; }
+#patron-name { font-size: 16.5px; color: #ffe9bd; }
+#patron-tagline { font-size: 13px; color: #f0d9a8; }
+#contract-ribbon {
+  padding: 7px 13px; border-radius: 11px; font-size: 14.5px; color: #ffe9bd;
+  background: rgba(74,52,16,.85); border: 1px dashed rgba(255,205,110,.75);
+}
+#contract-ribbon span { color: #ffd76a; font-weight: 800; }
+#contract-ribbon small { display: block; font-size: 12.5px; color: #e8cf9f; margin-top: 1px; }
+#contract-ribbon.done { background: rgba(35,85,35,.9); border: 1.5px solid #7ed957; }
+.card .preview {
+  margin-top: auto; padding: 4px 7px; border-radius: 7px; text-align: center;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .01em; color: #fff7e6;
+  background: rgba(29,107,53,.92); box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+}
+.card .preview.breaks { background: rgba(143,29,29,.92); }
+.card .preview.lethal {
+  background: linear-gradient(90deg, #8f1d1d, #d64533, #8f1d1d); font-size: 15px;
+  letter-spacing: .14em; animation: lethal-pulse 1s ease-in-out infinite;
+}
+@keyframes lethal-pulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+.card .art::after {
+  content: ''; position: absolute; inset: 0; border-radius: 9px; pointer-events: none;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 7px, transparent 7px 14px);
+}
+.ladder {
+  display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap;
+  margin-top: 14px; font-size: 15px; font-weight: 800; color: #ffe9bd;
+}
+.ladder span {
+  padding: 7px 13px; border-radius: 999px;
+  background: rgba(20,11,4,.65); border: 1px solid rgba(255,205,110,.6);
+}
+.ladder i { color: #f0a832; font-style: normal; font-weight: 800; }
+.picker-label { margin: 16px 0 0; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: #e8b06a; }
+.patrons { display: flex; gap: 10px; justify-content: center; margin-top: 9px; flex-wrap: wrap; }
+.patron {
+  flex: 1 1 150px; padding: 11px 8px; border-radius: 13px; font-size: 15.5px; font-weight: 700;
+  color: #ffe9bd; background: rgba(20,11,4,.65); border: 1px solid rgba(255,190,100,.35);
+  display: flex; flex-direction: column; gap: 3px; transition: all .14s;
+}
+.patron span { font-size: 12.5px; font-weight: 400; color: #d9b878; }
+.patron:hover { border-color: rgba(255,205,110,.85); }
+.patron.selected { background: linear-gradient(180deg, rgba(199,125,255,.3), rgba(90,45,140,.3)); border-color: #c77dff; box-shadow: 0 0 18px rgba(199,125,255,.4); }
+.title-panel { max-width: 700px; padding: 24px 34px 22px; }
+.title-panel h1 { font-size: 50px; }
+.title-panel .title-flame { font-size: 42px; }
+.title-panel .blurb { margin-top: 12px; }
+.title-panel .difficulty { margin-top: 14px; }
+.end-panel { max-width: 780px; }
+#reward-cards { display: flex; gap: 14px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.reward-card { cursor: pointer; }
+.reward-card:hover, .reward-card:focus-visible { transform: translateY(-12px) scale(1.05); outline: none; z-index: 3; }
+.coins-mini b { color: #ffd76a; }

@@ -1,7 +1,11 @@
-// Ember & Oak — the card pool. Every card is a plain data record; the duel
-// engine in main.js interprets the effect fields, so new cards are one line.
-// Fields: cost (energy), dmg, hits, shield, heal, draw, poison, energy,
-// strip (remove enemy shield), recoil (self damage), rarity, suit (ember/oak/hearth/trick — alternating suits builds your Chain), icon, hue, text.
+// Ember & Oak — the card pool: 28 distinct cards. Every card is a plain data
+// record; the duel engine in main.js interprets the effect fields, so new
+// cards are one line. Fields: cost (energy), dmg, hits, shield, heal, draw,
+// poison, energy, strip (remove enemy shield), recoil (self damage),
+// bonusIfChain (extra damage at Chain ×3+), gambit (flip: double or zero),
+// shieldToDmg (damage from your current Shield), exhaust (leaves the duel
+// instead of discarding), rarity, suit (ember/oak/hearth/trick — alternating
+// suits builds your Chain), icon, hue, text.
 export const CARDS = {
   jab:      { name: 'Ember Jab',      cost: 1, dmg: 4,  rarity: 'common', suit: 'ember', icon: '🔥', hue: 18,  text: 'Deal 4 damage.' },
   arrow:    { name: 'Cinder Arrow',   cost: 1, dmg: 3, poison: 1, rarity: 'common', suit: 'ember', icon: '🏹', hue: 32, text: 'Deal 3 damage. Apply 1 Poison.' },
@@ -23,14 +27,24 @@ export const CARDS = {
   phoenix:  { name: 'Phoenix Song',   cost: 3, dmg: 6, heal: 6, rarity: 'epic', suit: 'hearth', icon: '🦅', hue: 22, text: 'Deal 6 damage. Restore 6 Health.' },
   thorn:    { name: 'Thornwall',      cost: 2, shield: 7, draw: 1, rarity: 'rare', suit: 'oak', icon: '🌵', hue: 130, text: 'Gain 7 Shield. Draw 1 card.' },
   sleight:  { name: 'Sleight of Hand', cost: 0, draw: 1, rarity: 'rare', suit: 'trick', icon: '🎩', hue: 265, text: 'Draw 1 card. Free — perfect chain glue.' },
+  wildfire: { name: 'Wildfire Waltz', cost: 2, dmg: 5, bonusIfChain: 4, rarity: 'rare', suit: 'ember', icon: '💃', hue: 16, text: 'Deal 5 damage. At Chain ×3+, deal 4 more.' },
+  avalanche:{ name: 'Oak Avalanche',  cost: 3, dmg: 9, shield: 4, rarity: 'rare', suit: 'oak', icon: '🪓', hue: 100, text: 'Deal 9 damage. Gain 4 Shield.' },
+  moonshine:{ name: 'Moonshine',      cost: 1, heal: 4, energy: 1, rarity: 'common', suit: 'hearth', icon: '🌙', hue: 240, text: 'Restore 4 Health. Gain 1 Energy.' },
+  loadedDice:{ name: 'Loaded Dice',   cost: 1, dmg: 4, gambit: true, rarity: 'rare', suit: 'trick', icon: '🎲', hue: 285, text: 'Flip a coin: deal 8 damage, or 0.' },
+  mirrorShield:{ name: 'Mirror Shield', cost: 2, shield: 5, shieldToDmg: true, rarity: 'rare', suit: 'oak', icon: '🪞', hue: 195, text: 'Gain 5 Shield. Deal damage equal to half your Shield.' },
+  encore:   { name: 'Encore!',        cost: 2, draw: 2, energy: 1, rarity: 'epic', suit: 'trick', icon: '🎤', hue: 305, text: 'Draw 2 cards. Gain 1 Energy.' },
+  hearthGuardian:{ name: 'Hearth Guardian', cost: 3, shield: 8, heal: 4, rarity: 'rare', suit: 'hearth', icon: '🏠', hue: 36, text: 'Gain 8 Shield. Restore 4 Health.' },
+  widowVenom:{ name: "Widow's Venom", cost: 3, poison: 6, exhaust: true, rarity: 'epic', suit: 'trick', icon: '🕷️', hue: 80, text: 'Apply 6 Poison. Exhaust.' },
 };
 
-// The shared 29-card tavern deck both duelists draw from (their own copies).
+// The shared 32-card tavern deck both duelists draw from (their own copies;
+// drafted reward cards and each table's signature cards are added on top).
 export const DECK = [
   'jab', 'jab', 'jab', 'arrow', 'arrow', 'slam', 'slam', 'bash', 'bash',
   'bark', 'bark', 'ironbark', 'stew', 'stew', 'coin', 'trick', 'trick',
   'venom', 'leech', 'flurry', 'splitter', 'ballad', 'dragon', 'feast',
   'storm', 'jab', 'phoenix', 'thorn', 'sleight',
+  'wildfire', 'moonshine', 'loadedDice',
 ];
 
 export const RARITY_COLOR = { common: '#b8c4ce', rare: '#4db2ff', epic: '#c77dff' };

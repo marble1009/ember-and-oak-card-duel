@@ -1,6 +1,6 @@
 // Ember & Oak Tavern Card Duel — entrypoint (Node 22, standard library only).
 // The game itself is the static site under game/: a tavern card duel against Bram the
-// Innkeeper, played offline in a desktop browser with no network request. This program
+// Innkeeper, Sable the Cardsharp and Mother Hearth, played offline in a desktop browser with no network request. This program
 // hands it in: it copies game/ and screenshots/ from beside this file to /output and
 // writes /output/dossier.json, the summary the judge reads, with the vendored make.fun
 // library. The title and version below are printed on every run so a grader log names
@@ -18,8 +18,8 @@ import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const GAME_TITLE = 'Ember & Oak Tavern Card Duel';
-const GAME_VERSION = '2.0.0';
-const GAME_TAGLINE = 'Outplay Bram the Innkeeper across the tavern table.';
+const GAME_VERSION = '3.0.0';
+const GAME_TAGLINE = 'Three tables, one patron, a drafted deck — win the tab from Mother Hearth.';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
