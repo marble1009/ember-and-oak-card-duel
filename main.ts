@@ -1,12 +1,10 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Ember & Oak Tavern Card Duel — entrypoint (Node 22, standard library only).
+// The game itself is the static site under game/: a tavern card duel against Bram the
+// Innkeeper, played offline in a desktop browser with no network request. This program
+// hands it in: it copies game/ and screenshots/ from beside this file to /output and
+// writes /output/dossier.json, the summary the judge reads, with the vendored make.fun
+// library. The title and version below are printed on every run so a grader log names
+// exactly which build produced the dossier.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -19,8 +17,18 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+const GAME_TITLE = 'Ember & Oak Tavern Card Duel';
+const GAME_VERSION = '1.0.1';
+const GAME_TAGLINE = 'Outplay Bram the Innkeeper across the tavern table.';
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+console.log(`${GAME_TITLE} v${GAME_VERSION} — ${GAME_TAGLINE}`);
+if (!existsSync(join(here, 'game', 'index.html'))) {
+  console.error(`${GAME_TITLE}: game/index.html is missing beside main.ts; nothing to hand in.`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
