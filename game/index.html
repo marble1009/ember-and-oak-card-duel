@@ -33,7 +33,20 @@
   <section id="middle">
     <div id="log" aria-live="polite" aria-label="Duel log"></div>
     <div id="stage">
+      <div id="intent-pill" title="Bram's telegraphed next turn, read from his hand">
+        <span id="intent-icon">👁️</span>
+        <span id="intent-text">Reading Bram…</span>
+        <span id="intent-counter"></span>
+      </div>
       <div id="turn-banner">Your turn</div>
+      <div id="tableau">
+        <div id="last-played" aria-label="Last card played"></div>
+        <div id="chain-meter" title="Alternating suits builds your Chain">
+          <div id="chain-pips"></div>
+          <div id="chain-label">Chain ×0</div>
+          <div id="chain-hint">Alternate suits to build your chain</div>
+        </div>
+      </div>
       <div id="played-card" hidden></div>
       <div id="round-label">Round 1</div>
     </div>
@@ -67,7 +80,7 @@
   </section>
 
   <section id="hand" aria-label="Your hand. Click a glowing card to play it, or press its number key."></section>
-  <p id="hint">Click a glowing card to play it · Keys 1–8 play cards · Space ends your turn</p>
+  <p id="hint">Click a glowing card to play it · Alternate suits 🔥🌿🍲✨ to build your Chain · Keys 1–8 · Space ends turn</p>
 </main>
 
 <!-- Title overlay -->
@@ -82,6 +95,10 @@
       <button type="button" data-diff="casual" class="diff">🍺 Casual<span>Bram · 28 HP</span></button>
       <button type="button" data-diff="bold" class="diff selected">🔥 Bold<span>Bram · 34 HP</span></button>
       <button type="button" data-diff="brutal" class="diff">🐉 Brutal<span>Bram · 40 HP, +1 damage</span></button>
+    </div>
+    <div class="feature-chips" aria-label="What makes this duel different">
+      <span>👁️ Read Bram's intent</span><span>🔗 Chain 4 suits</span>
+      <span>🃏 20 cards · 29-card deck</span><span>⚡ Energy grows each round</span>
     </div>
     <button id="start-btn" type="button" class="big-btn">⚔️ &nbsp;Start the Duel</button>
     <button id="title-help-btn" type="button" class="link-btn">How to play</button>
@@ -98,6 +115,8 @@
       <li><b>Draw:</b> you begin with 5 cards and draw 2 at the start of each of your turns (hand limit 8). An empty deck reshuffles your discard pile.</li>
       <li><b>Shield 🛡️</b> absorbs damage before Health. It fades at the start of your next turn, so time it against Bram's attack.</li>
       <li><b>Poison ☠️</b> deals its value in damage at the start of the victim's turn, then drops by 1. Shield does not stop poison.</li>
+      <li><b>Chain 🔗:</b> every card has a suit — 🔥 Ember, 🌿 Oak, 🍲 Hearth, ✨ Trick. Alternating suits builds your Chain: damage cards hit +1/+2/+3 harder, Chain ×3 draws a card, ×4 heals 3, ×5 grants Energy. Repeating a suit breaks the chain.</li>
+      <li><b>Intent 👁️:</b> Bram's next turn is telegraphed from his actual hand above the table. Shield against his attack, burst before he mends, race his poison.</li>
       <li><b>Keys:</b> 1–8 play the matching card, Space ends your turn, R restarts.</li>
     </ul>
     <button id="help-close" type="button" class="big-btn">Back to the table</button>

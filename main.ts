@@ -18,7 +18,7 @@ import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const GAME_TITLE = 'Ember & Oak Tavern Card Duel';
-const GAME_VERSION = '1.0.1';
+const GAME_VERSION = '2.0.0';
 const GAME_TAGLINE = 'Outplay Bram the Innkeeper across the tavern table.';
 
 const here = fileURLToPath(new URL('.', import.meta.url));

@@ -4,6 +4,10 @@
 // rule (shield, poison, energy, reshuffle) applies identically to both.
 import { CARDS, DECK, RARITY_COLOR } from './cards.js';
 import { sfx, setMuted, isMuted } from './audio.js';
+import { SUITS, nextChain, chainBonusDamage, chainReward, chainHint } from './combos.js';
+import { readBramIntent, intentBlocked } from './intent.js';
+import { chooseBramCard } from './ai.js';
+import { startEmberMotes, spawnFloater, portraitHitReaction, confettiBurst } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
 const DIFFICULTY = {
@@ -51,7 +55,8 @@ function newGame() {
     round: 1,
     turn: 'hero',
     over: false,
-    stats: { dealt: 0, taken: 0, cardsPlayed: 0, healed: 0 },
+    stats: { dealt: 0, taken: 0, cardsPlayed: 0, healed: 0, bestChain: 0 },
+    chain: 0, lastSuit: null, intent: null, lastPlayed: null,
   };
   draw(S.hero, 5, true);
   draw(S.foe, 5, true);
@@ -62,6 +67,7 @@ function newGame() {
   log('Your turn — play cards, then End Turn.');
   $('end-overlay').hidden = true;
   $('title-overlay').hidden = true;
+  updateIntent();
   render();
 }
 
@@ -93,22 +99,18 @@ function log(html, cls = '') {
 }
 
 function floater(targetId, text, cls) {
-  const el = $(targetId);
-  const rect = el.getBoundingClientRect();
-  const f = document.createElement('div');
-  f.className = `floater ${cls}`;
-  f.textContent = text;
-  f.style.left = `${rect.left + rect.width / 2 + (rand() * 44 - 22)}px`;
-  f.style.top = `${rect.top + rect.height / 2}px`;
-  $('floaters').appendChild(f);
-  setTimeout(() => f.remove(), 1200);
+  spawnFloater($('floaters'), $(targetId), text, cls, rand() * 44 - 22);
 }
 
 function portraitHit(side) {
-  const el = $(`${side}-portrait`);
-  el.classList.remove('shake', 'flash');
-  void el.offsetWidth; // restart the animation
-  el.classList.add('shake', 'flash');
+  portraitHitReaction($(`${side}-portrait`));
+}
+
+// Bram's telegraphed next turn, read from his actual hand (intent.js).
+function updateIntent() {
+  if (!S) return;
+  const nextEnergy = Math.min(6, 2 + S.round + (S.turn === 'hero' ? 0 : 1));
+  S.intent = readBramIntent(S.foe.hand, CARDS, S.foe, S.hero, nextEnergy);
 }
 
 // Applies damage through shield. Returns the HP actually lost.
@@ -135,6 +137,15 @@ async function playCard(who, foe, handIndex) {
   if (who === S.hero) S.stats.cardsPlayed++;
   const whoSide = who === S.hero ? 'hero' : 'foe';
   const foeSide = who === S.hero ? 'foe' : 'hero';
+  S.lastPlayed = { card, byHero: who === S.hero };
+  let chainBonus = 0;
+  if (who === S.hero) {
+    S.chain = nextChain(S.chain, S.lastSuit, card.suit);
+    S.lastSuit = card.suit;
+    S.stats.bestChain = Math.max(S.stats.bestChain, S.chain);
+    if (card.dmg) chainBonus = chainBonusDamage(S.chain);
+    if (S.chain >= 2) log(`🔗 <b>Chain ×${S.chain}</b> (${SUITS[card.suit].icon} ${SUITS[card.suit].label})${chainBonus ? ` — +${chainBonus} bonus damage!` : ''}`);
+  }
   showPlayedCard(card);
   sfx.play();
   log(`${who === S.hero ? '🎴 You play' : '🎴 Bram plays'} <b>${card.icon} ${card.name}</b>.`,
@@ -152,10 +163,26 @@ async function playCard(who, foe, handIndex) {
   if (card.dmg) {
     const hits = card.hits || 1;
     for (let h = 0; h < hits; h++) {
-      dealDamage(who, foe, card.dmg + bonus, foeSide);
+      dealDamage(who, foe, card.dmg + bonus + (h === 0 ? chainBonus : 0), foeSide);
       render();
       await sleep(hits > 1 ? 330 : 240);
       if (checkEnd()) return true;
+    }
+  }
+  if (who === S.hero) {
+    const reward = chainReward(S.chain);
+    if (reward) {
+      log(`🔗 <b>${reward.label}</b>`);
+      floater('hero-portrait', `🔗 ×${S.chain}`, 'shield');
+      if (reward.draw) draw(who, reward.draw);
+      if (reward.energy) who.energy += reward.energy;
+      if (reward.heal) {
+        const healed = Math.min(reward.heal, who.maxHp - who.hp);
+        who.hp += healed; S.stats.healed += healed;
+        floater('hero-portrait', `💚 +${healed}`, 'heal');
+      }
+      render();
+      await sleep(260);
     }
   }
   if (card.poison) {
@@ -217,11 +244,15 @@ function endGame(won) {
   $('end-stats').innerHTML = [
     [S.round, 'Rounds'], [S.stats.dealt, 'Damage dealt'],
     [S.stats.taken, 'Damage taken'], [S.stats.cardsPlayed, 'Cards played'],
+    [`×${S.stats.bestChain}`, 'Best chain'],
     [S.stats.healed, 'Health restored'], [`${Math.max(0, S.hero.hp)} HP`, 'You ended with'],
   ].map(([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join('');
   log(won ? '🏆 <b>Victory!</b> Bram yields the table.' : '💀 <b>Defeat.</b> The house keeps its crown.', 'sys');
   $('status').textContent = won ? 'Victory. You beat Bram the Innkeeper.' : 'Defeat. Bram wins.';
-  setTimeout(() => { $('end-overlay').hidden = false; }, 750);
+  setTimeout(() => {
+    $('end-overlay').hidden = false;
+    if (won) confettiBurst($('end-overlay'));
+  }, 750);
   if (won) sfx.win(); else sfx.lose();
 }
 
@@ -246,6 +277,8 @@ async function beginTurn(side) {
   who.maxEnergy = Math.min(6, 2 + S.round);
   who.energy = who.maxEnergy;
   draw(who, 2);
+  if (side === 'hero') { S.chain = 0; S.lastSuit = null; }
+  updateIntent();
   render();
   return true;
 }
@@ -267,38 +300,12 @@ async function endHeroTurn() {
   render();
 }
 
-// Bram's brain: finish the hero if possible, heal when hurt, keep a shield
-// up when the hero is loaded, otherwise spend energy on the best value.
-function aiScore(card) {
-  const hero = S.hero;
-  let score = 0;
-  const dmg = (card.dmg || 0) * (card.hits || 1) + (card.dmg ? DIFFICULTY[difficulty].foeDmgBonus : 0);
-  if (dmg >= hero.hp + hero.shield) score += 1000; // lethal
-  score += dmg * 2.1;
-  score += (card.poison || 0) * 2.6;
-  if (card.strip) score += hero.shield * 1.4;
-  const missing = S.foe.maxHp - S.foe.hp;
-  score += Math.min(card.heal || 0, missing) * (S.foe.hp <= 12 ? 2.6 : 1.2);
-  score += (card.shield || 0) * (hero.hand.length >= 5 ? 1.15 : 0.8);
-  score += (card.draw || 0) * 2.2;
-  score += (card.energy || 0) * 2.4;
-  score -= (card.recoil || 0) * 1.5;
-  score -= card.cost * 0.35;
-  return score + rand() * 1.6; // a little tavern unpredictability
-}
-
+// Bram takes his turn through ai.js scoring and the shared playCard() path.
 async function aiTurn() {
   await sleep(380);
   let guard = 0;
   while (!S.over && guard++ < 12) {
-    let best = -1;
-    let bestScore = 1.2; // Bram won't play a card that does almost nothing
-    S.foe.hand.forEach((id, i) => {
-      const card = CARDS[id];
-      if (card.cost > S.foe.energy) return;
-      const s = aiScore(card);
-      if (s > bestScore) { bestScore = s; best = i; }
-    });
+    const best = chooseBramCard(S.foe, S.hero, CARDS, DIFFICULTY[difficulty].foeDmgBonus, rand);
     if (best === -1) break;
     await playCard(S.foe, S.hero, best);
     if (S.over) return;
@@ -317,9 +324,9 @@ function cardElement(card, keyIndex) {
   el.innerHTML = `
     <span class="cost">${card.cost}</span>
     ${keyIndex === null ? '' : `<span class="key">${keyIndex + 1}</span>`}
-    <span class="art" aria-hidden="true">${card.icon}</span>
+    <span class="art" aria-hidden="true">${card.icon}<span class="suit-badge" style="--suit:${SUITS[card.suit].color}">${SUITS[card.suit].icon} ${SUITS[card.suit].label}</span></span>
     <span class="card-name">${card.name}</span>
-    <span class="rarity-line">${card.rarity}</span>
+    <span class="rarity-line">${card.rarity} · ${SUITS[card.suit].label}</span>
     <span class="card-text">${card.text}</span>`;
   if (keyIndex !== null) el.type = 'button';
   return el;
@@ -396,34 +403,38 @@ function render() {
     hand.appendChild(el);
   });
   $('end-turn').disabled = !canPlay;
-}
 
-// ---------- ember particles ----------
-function startEmbers() {
-  const canvas = $('embers');
-  const ctx2d = canvas.getContext('2d');
-  let w; let h;
-  const resize = () => { w = canvas.width = innerWidth; h = canvas.height = innerHeight; };
-  resize();
-  addEventListener('resize', resize);
-  const motes = Array.from({ length: 55 }, () => ({
-    x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2.2,
-    speed: 0.00025 + Math.random() * 0.0008, sway: Math.random() * Math.PI * 2,
-  }));
-  (function frame(t) {
-    ctx2d.clearRect(0, 0, w, h);
-    for (const m of motes) {
-      m.y -= m.speed;
-      if (m.y < -0.02) { m.y = 1.02; m.x = Math.random(); }
-      const x = (m.x + Math.sin(t / 1600 + m.sway) * 0.008) * w;
-      const flicker = 0.45 + 0.4 * Math.sin(t / 300 + m.sway * 3);
-      ctx2d.beginPath();
-      ctx2d.arc(x, m.y * h, m.r, 0, Math.PI * 2);
-      ctx2d.fillStyle = `rgba(255, ${150 + Math.floor(60 * flicker)}, 60, ${0.25 + 0.45 * flicker})`;
-      ctx2d.fill();
-    }
-    requestAnimationFrame(frame);
-  })(0);
+  const intent = S.intent;
+  if (intent) {
+    const blocked = intentBlocked(intent, S.hero);
+    $('intent-icon').textContent = blocked ? '✅' : intent.icon;
+    $('intent-text').textContent = blocked ? `${intent.label} — BLOCKED by your shield!` : intent.label;
+    $('intent-counter').textContent = blocked ? 'Your shield covers it' : intent.counter;
+    $('intent-pill').className = blocked ? 'blocked' : intent.kind;
+  }
+  $('chain-label').textContent = `🔗 Chain ×${S.chain}${S.chain >= 2 ? ` · +${chainBonusDamage(S.chain)} dmg` : ''}`;
+  $('chain-hint').textContent = chainHint(S.chain, S.lastSuit);
+  const chainPips = $('chain-pips');
+  chainPips.innerHTML = '';
+  for (let i = 1; i <= 5; i++) {
+    const pip = document.createElement('span');
+    pip.className = `chain-pip${i <= S.chain ? ' on' : ''}`;
+    pip.textContent = i;
+    chainPips.appendChild(pip);
+  }
+  const last = $('last-played');
+  last.innerHTML = '';
+  if (S.lastPlayed) {
+    const mini = cardElement(S.lastPlayed.card, null);
+    mini.classList.add('mini-card', S.lastPlayed.byHero ? 'by-hero' : 'by-foe');
+    last.appendChild(mini);
+    const cap = document.createElement('div');
+    cap.className = 'last-caption';
+    cap.textContent = S.lastPlayed.byHero ? 'You played' : 'Bram played';
+    last.appendChild(cap);
+  } else {
+    last.innerHTML = '<div class="tableau-empty">🂠<span>Played cards land here</span></div>';
+  }
 }
 
 // ---------- wiring ----------
@@ -486,19 +497,24 @@ function stageShot(kind) {
   S.hero.hp = 21; S.hero.shield = 6; S.hero.energy = 4; S.hero.maxEnergy = 5;
   S.foe.hp = 19; S.foe.poison = 3; S.foe.shield = 4;
   S.hero.hand = ['dragon', 'bash', 'stew', 'trick', 'venom', 'coin'];
-  S.foe.hand = ['slam', 'bark', 'arrow', 'leech', 'jab'];
-  S.stats = { dealt: 15, taken: 11, cardsPlayed: 7, healed: 4 };
+  S.foe.hand = ['slam', 'bark', 'stew', 'ballad', 'coin'];
+  S.stats = { dealt: 15, taken: 11, cardsPlayed: 7, healed: 4, bestChain: 3 };
+  S.chain = 3; S.lastSuit = 'ember';
+  S.lastPlayed = { card: CARDS.storm, byHero: true };
+  updateIntent();
   $('log').innerHTML = '';
   log('🎴 You play <b>🌋 Ember Storm</b>.');
+  log('🔗 <b>Chain ×3</b> (🔥 Ember) — +2 bonus damage!');
+  log('🔗 <b>Chain ×3 — draw 1 card!</b>');
   log('☠️ Bram is poisoned (3 total).');
-  log('🎴 Bram plays <b>🌳 Ironbark</b>.', 'foe-line');
+  log('👁️ Bram intends to ATTACK — your 🛡️ 6 shield covers most of it.', 'sys');
   log('— Round 4: your turn —', 'sys');
-  if (kind === 'victory') { S.foe.hp = 0; S.hero.hp = 14; endGame(true); $('end-overlay').hidden = false; }
+  if (kind === 'victory') { S.foe.hp = 0; S.hero.hp = 14; endGame(true); $('end-overlay').hidden = false; confettiBurst($('end-overlay')); }
   if (kind === 'defeat') { S.hero.hp = 0; S.foe.hp = 9; endGame(false); $('end-overlay').hidden = false; }
   render();
 }
 
-startEmbers();
+startEmberMotes($('embers'));
 const shot = params.get('shot');
 if (shot) {
   stageShot(shot);
